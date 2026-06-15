@@ -1,0 +1,229 @@
+const AuthSchema = require("../Schema/auth.Schema");
+const CustomError = require("../error/error");
+const { sendEmail } = require("../utils/email.sender");
+const bcrypt = require("bcryptjs");
+const { access_token, refresh_token } = require("../utils/token.generator");
+const CarSchema = require("../Schema/car.schema");
+const BrandSchema = require("../Schema/brand.schema");
+const logger = require("../utils/logger");
+
+const Register = async (req, res, next) => {
+  try {
+    const { username, email, password } = req.body;
+
+    const foundedUser = await AuthSchema.findOne({
+      email,
+    });
+
+    if (foundedUser) {
+      throw CustomError.UnAuthorized("User already exists");
+    }
+    const randomCode = Array.from({ length: 6 }, () =>
+      Math.floor(Math.random() * 9),
+    ).join("");
+
+    const dateNow = Date.now() + 120000;
+
+    const hashPassword = await bcrypt.hash(password, 12);
+
+    await sendEmail(email, randomCode);
+
+    await AuthSchema.create({
+      username,
+      email,
+      password: hashPassword,
+      otp: randomCode,
+      otpTime: dateNow,
+    });
+    res.status(201).json({
+      message: "Registered",
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const Verify = async (req, res, next) => {
+  try {
+    const { email, code } = req.body;
+
+    const foundedUser = await AuthSchema.findOne({ email });
+
+    if (!foundedUser) {
+      throw CustomError.UnAuthorized("User not found");
+    }
+
+    if (foundedUser.otpTime < Date.now()) {
+      throw CustomError.UnAuthorized("Code expired");
+    }
+
+    if (foundedUser.otp !== code) {
+      throw CustomError.UnAuthorized("Wrong code");
+    }
+
+    const payload = {
+      id: foundedUser._id,
+      email: foundedUser.email,
+      role: foundedUser.role,
+    };
+    const access = access_token(payload);
+    const refresh = refresh_token(payload);
+
+    res.cookie("accessToken", access, {
+      httpOnly: true,
+      maxAge: 60 * 1000 * 15,
+    });
+    res.cookie("refreshToken", refresh, {
+      httpOnly: true,
+      maxAge: 60 * 1000 * 60 * 24 * 7,
+    });
+
+    await AuthSchema.findByIdAndUpdate(foundedUser._id, {
+      otp: "",
+      otpTime: 0,
+    });
+
+    res.status(200).json({
+      message: "Success",
+      token: access,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const Login = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    const foundedUser = await AuthSchema.findOne({ email });
+
+    if (!foundedUser) {
+      throw CustomError.UnAuthorized("User not found");
+    }
+    const decode = await bcrypt.compare(password, foundedUser.password);
+
+    if (decode) {
+      const randomCode = Array.from({ length: 6 }, () =>
+        Math.floor(Math.random() * 9),
+      ).join("");
+
+      const dateNow = Date.now() + 120000;
+
+      await sendEmail(email, randomCode);
+
+      await AuthSchema.findByIdAndUpdate(foundedUser._id, {
+        otp: randomCode,
+        otpTime: dateNow,
+      });
+      res.status(200).json({
+        message: "Please check your email for the code",
+      });
+    } else {
+      throw CustomError.UnAuthorized("Wrong password");
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+const Logout = async (req, res, next) => {
+  try {
+    res.clearCookie("accessToken");
+    res.clearCookie("refreshToken");
+
+    res.status(200).json({
+      message: "ok",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getProfile = async (req, res) => {
+  try {
+    const foundedUser = await AuthSchema.findOne({ _id: req.user.id })
+      .select("-password -otp -otpTime")
+      .lean();
+
+      if(!foundedUser){
+        throw CustomError.UnAuthorized("User not found");
+      }
+      let profileData = {
+      user: foundedUser
+    };
+    if (foundedUser.role === "admin") {
+       const adminBrands = await BrandSchema.find()
+       const adminCars = await CarSchema.find().populate("brand");
+       profileData.added_categories = adminBrands;
+        profileData.added_cars = adminCars;
+    }
+
+    res.status(200).json(profileData);
+  } catch (error) {
+    res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    const foundedUser = await AuthSchema.findOne({ email });
+
+    if (!foundedUser) {
+      throw CustomError.UnAuthorized("User not found");
+    }
+
+    const randomCode = Array.from({ length: 6 }, () =>
+      Math.floor(Math.random() * 9),
+    ).join("");
+
+    const dateNow = Date.now() + 120000;
+
+    await sendEmail(email, randomCode);
+
+    await AuthSchema.findByIdAndUpdate(foundedUser._id, {
+      otp: randomCode,
+      otpTime: dateNow,
+    });
+    res.status(200).json({
+      message: "Please check your email for the code",
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+const changePassword = async (req, res) => {
+  try {
+    const { new_password } = req.body;
+
+    const foundedUser = await AuthSchema.findOne({ email: req.user.email });
+
+    const hashPassword = await bcrypt.hash(new_password, 12);
+    await AuthSchema.findByIdAndUpdate(foundedUser._id, {
+      password: hashPassword,
+    });
+
+    res.status(200).json({ message: "Success" });
+  } catch (error) {
+    res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+module.exports = {
+  Register,
+  Login,
+  Verify,
+  Logout,
+  getProfile,
+  forgotPassword,
+  changePassword,
+};

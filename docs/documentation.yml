@@ -1,0 +1,409 @@
+openapi: 3.0.0
+
+info:
+  title: "Car Project API"
+  description: "API for managing car projects, including creating, retrieving, updating, and deleting car project information."
+  version: "1.0.0"
+
+servers:
+  - url: "http://localhost:4001"
+    description: "Production server"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: ApiKey
+      in: cookie
+      name: refreshToken
+  
+paths:
+  /register:
+    post:
+      tags:
+          - Authentication
+      summary: "Register a new user"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  default: "John Doe"
+                email:
+                  type: string
+                  default: johndoe1@gmail.com
+                password:
+                  type: string
+                  default: password123
+              required:
+                - username
+                - email
+                - password
+      responses:
+        '201':
+          description: "User registered successfully"
+        '400':
+          description: "Bad request"
+        '401':
+          description: "User already exists"  
+
+
+  /login:
+    post:
+      tags:
+         - Authentication
+      summary: "Login a user"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  default: "johndoe1@gmail.com"
+                password:
+                  type: string
+                  default: password123
+              required:
+                - email
+                - password
+      responses:
+        '200':
+          description: "User logged in successfully"
+        '400':
+          description: "Bad request"
+        '401':
+          description: Wrong password
+        '404':
+          description: User not found
+
+
+  /verify:        
+    post:
+      tags:
+         - Authentication
+      summary: "Verify a user's email"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  default: "johndoe1@gmail.com"
+                code:
+                  type: string
+              required:
+                - email
+      responses:
+        '200':
+          description: "Email verified successfully"
+        '400':
+          description: "Bad request"
+        '401':
+          description: Code expired
+        401:
+          description: Wrong code  
+        '404':
+          description: User not found
+
+  /logout:
+    get:
+      tags:
+         - Authentication
+      summary: Logout a user
+      description: Clears authentication cookies and logs out the user
+      responses:
+        '200':
+          description: User logged out successfully
+          headers:
+            Set-Cookie:
+              description: Authentication cookies cleared
+              schema:
+                type: string
+                example: refresToken=; HttpOnly; Path=/; Max-Age=0
+        '400':
+          description: Bad request
+
+  /refresh:
+    get:
+      tags:
+         - Authentication
+      summary: Refresh access token
+      description: Generates a new access token using the refresh token stored in cookies
+      responses:
+        '200':
+          description: New access token generated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                    example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY0YjQ3YjE2ZDIyYzQ4MDAwMDAwMDAwMCIsImlhdCI6MTY4NzA5Njk0MywiZXhwIjoxNjg3MDk3NTQzfQ.7v
+                    refreshToken:
+                      type: string
+                      example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY0YjQ3YjE2ZDIyYzQ4MDAwMDAwMDAwMCIsImlhdCI6MTY4NzA5Njk0MywiZXhwIjoxNjg3MDk3NTQzfQ.7v
+        '401':
+          description: UnAuthorized - Invalid refresh token'     
+
+  /profile:
+    get:
+      tags:
+         - Authentication
+      summary: Get user profile
+      description: Retrieves the profile information of the authenticated user
+      responses:
+        '200':
+          description: User profile retrieved successfully
+
+  /get_all_cars:
+    get:
+      tags:
+         - Cars
+      summary: Get all cars
+      description: Retrieves a list of all cars in the system
+      responses:
+        '200':
+          description: List of cars retrieved successfully
+
+
+  /get_one_car/{id}:
+    get:
+      tags:
+         - Cars
+      summary: Get a car by ID
+      description: Retrieves the details of a specific car by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the car to retrieve
+      responses:
+        '200':
+          description: Car details retrieved successfully
+        '404':
+          description: Car not found
+
+  /add_car:
+    post:
+      tags:
+         - Cars
+      summary: Add a new car
+      description: Adds a new car to the system
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  default: "Toyota Camry"
+                brand:
+                  type: string
+                  default: "Toyota"
+                year:
+                  type: integer
+                  default: 2022
+                price:
+                  type: number
+                  format: float
+                  default: 25000.00
+              required:
+                - name
+                - brand
+                - year
+                - price
+      responses:
+        '201':
+          description: Car added successfully
+        '400':
+          description: Bad request
+
+  /update_car/{id}:
+    put:
+      tags:
+         - Cars
+      summary: Update a car by ID
+      description: Updates the details of a specific car by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the car to update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  default: "Toyota Camry"
+                brand:
+                  type: string
+                  default: "Toyota"
+                year:
+                  type: integer
+                  default: 2022
+                price:
+                  type: number
+                  format: float
+                  default: 25000.00
+              required:
+                - name
+                - brand
+                - year
+                - price
+      responses:
+        '200':
+          description: Car updated successfully
+        '400':
+          description: Bad request
+        '404':
+          description: Car not found
+
+  /delete_car/{id}:
+    delete:
+      tags:
+         - Cars
+      summary: Delete a car by ID
+      description: Deletes a specific car by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the car to delete
+      responses:
+        '200':
+          description: Car deleted successfully
+        '404':
+          description: Car not found
+
+  /get_all_brands:
+    get:
+      tags:
+         - Brands
+      summary: Get all brands
+      description: Retrieves a list of all car brands in the system
+      responses:
+        '200':
+          description: List of brands retrieved successfully
+
+  /add_brand:
+    post:
+      tags:
+         - Brands
+      summary: Add a new brand
+      description: Adds a new car brand to the system
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  default: "Toyota"
+              required:
+                - name
+      responses:
+        '201':
+          description: Brand added successfully
+        '400':
+          description: Bad request
+
+
+  /get_one_brand/{id}:
+    get:
+      tags:
+         - Brands
+      summary: Get a brand by ID
+      description: Retrieves the details of a specific car brand by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the brand to retrieve
+      responses:
+        '200':
+          description: Brand details retrieved successfully
+        '404':
+          description: Brand not found
+
+  /update_brand/{id}:
+    put:
+      tags:
+         - Brands
+      summary: Update a brand by ID
+      description: Updates the details of a specific car brand by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the brand to update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  default: "Toyota"
+              required:
+                - name
+      responses:
+        '200':
+          description: Brand updated successfully
+        '400':
+          description: Bad request
+        '404':
+          description: Brand not found
+  
+  
+  /delete_brand/{id}:
+    delete:
+      tags:
+         - Brands
+      summary: Delete a brand by ID
+      description: Deletes a specific car brand by its ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The ID of the brand to delete
+      responses:
+        '200':
+          description: Brand deleted successfully
+        '404':
+          description: Brand not found
+          
+
+
+
